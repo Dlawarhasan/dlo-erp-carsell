@@ -140,6 +140,28 @@ const heard = (page, ms) =>
     .then(() => true)
     .catch(() => false)
 
+/** Keeps hold of the intro's <audio> element (it is never in the DOM), to ask whether it still sounds. */
+const catchAudio = () => {
+  const real = HTMLMediaElement.prototype.play
+  HTMLMediaElement.prototype.play = function () {
+    window.__dloIntroAudio = this
+    return real.call(this)
+  }
+}
+/**
+ * Heard, and STILL sounding 0.6 s later, at full volume: «playing» alone was once true of a sound
+ * that the previous intro's fade-out stopped 0.14 s in.
+ */
+const stillHeard = async (page) => {
+  if (!(await heard(page, 1500))) return { ok: false, why: `data-sound=${await soundOf(page)}` }
+  await page.waitForTimeout(600)
+  const a = await page.evaluate(() => {
+    const el = window.__dloIntroAudio
+    return el ? { paused: el.paused, at: Number(el.currentTime.toFixed(2)), volume: el.volume } : null
+  })
+  return { ok: Boolean(a) && !a.paused && a.at > 0.5 && a.volume === 1, why: JSON.stringify(a) }
+}
+
 console.log('\n1 · THE SOUND, RENDERED AND MEASURED\n')
 {
   const page = await browser.newPage()
@@ -330,6 +352,7 @@ console.log('\n4 · A REAL SIGN-IN REPLAYS IT\n')
   const asked = []
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })
   /* A person's browser: the sound needs a touch — here, the tap on «چوونە ژوورەوە». */
+  await ctx.addInitScript(catchAudio)
   await ctx.addInitScript(touchRule)
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1[:/])/, async (route) => {
     const url = route.request().url()
@@ -380,7 +403,8 @@ console.log('\n4 · A REAL SIGN-IN REPLAYS IT\n')
   await page.getByRole('button', { name: 'چوونە ژوورەوە' }).click()
   const played = await page.waitForSelector('[data-dlo-intro]', { timeout: 8000 }).then(() => true).catch(() => false)
   say(played, 'a successful sign-in plays the intro', `asked: ${asked.join(',')}`)
-  say(await heard(page, 1500), '…and it is heard: the tap on «چوونە ژوورەوە» unlocked the sound, long before the server answered', `data-sound=${await soundOf(page)}`)
+  const signedIn = await stillHeard(page)
+  say(signedIn.ok, '…and it is heard: the tap on «چوونە ژوورەوە» unlocked the sound, long before the server answered', signedIn.why)
   say(asked.includes('signIn'), 'through the real sign-in call (answered by this suite, not by Google)')
   await page.waitForFunction(() => !document.querySelector('[data-dlo-intro]'), null, { timeout: 5000 }).catch(() => null)
   say(!(await introThere(page)), 'and it leaves on its own')
@@ -399,6 +423,7 @@ console.log('\n5 · IT IS HEARD\n')
   const open = async (b, extra = () => undefined) => {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1[:/])/, (route) => route.abort())
+    await ctx.addInitScript(catchAudio)
     await ctx.addInitScript(extra)
     await ctx.addInitScript(() => {
       localStorage.setItem('gm.firebase.off', '1')
@@ -413,7 +438,12 @@ console.log('\n5 · IT IS HEARD\n')
   /* Where sound may start on its own — the phone apps' and the desktop app's web views. */
   {
     const { ctx, page } = await open(browser)
-    say(await heard(page, 1500), 'sound allowed: a cold open is heard', `data-sound=${await soundOf(page)}`)
+    const cold = await stillHeard(page)
+    say(cold.ok, 'sound allowed: a cold open is heard, and keeps sounding', cold.why)
+    /* «سەیرکردن» (or a sign-in) while one is sounding: the old one's fade-out must not stop the new one. */
+    await page.evaluate(() => window.dispatchEvent(new Event('dlo:intro')))
+    const again = await stillHeard(page)
+    say(again.ok, 'replayed while it sounds, the new one is heard — not cut off by the old fade-out', again.why)
     await ctx.close()
   }
   {
@@ -431,10 +461,12 @@ console.log('\n5 · IT IS HEARD\n')
     await page.waitForFunction(() => !document.querySelector('[data-dlo-intro]'), null, { timeout: 2000 }).catch(() => null)
     await page.waitForTimeout(300)
     await page.evaluate(() => window.dispatchEvent(new Event('dlo:intro')))
-    say(await heard(page, 1500), 'after one touch, the sign-in intro is heard', `data-sound=${await soundOf(page)}`)
+    const afterTouch = await stillHeard(page)
+    say(afterTouch.ok, 'after one touch, the sign-in intro is heard', afterTouch.why)
     await page.waitForFunction(() => !document.querySelector('[data-dlo-intro]'), null, { timeout: 5000 }).catch(() => null)
     await page.evaluate(() => window.dispatchEvent(new Event('dlo:intro')))
-    say(await heard(page, 1500), '…and so is the next one — «سەیرکردن» in Settings', `data-sound=${await soundOf(page)}`)
+    const next = await stillHeard(page)
+    say(next.ok, '…and so is the next one — «سەیرکردن» in Settings', next.why)
     await ctx.close()
   }
 }

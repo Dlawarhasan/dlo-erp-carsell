@@ -33,6 +33,13 @@ const TOO_LATE = DLO_INTRO_TIMING.ta - 0.1
 
 let audio: HTMLAudioElement | null = null
 let unlocked = false
+/**
+ * Which play owns the one element now. An intro that is replaced while it sounds — React's dev
+ * double mount, or «سەیرکردن» / a sign-in during an intro — fades the OLD sound out over 0.18 s; that
+ * fade must not go on to pause the NEW one, which shares the element. It used to: «playing» was
+ * reported, and the sound stopped 0.14 s in.
+ */
+let owner = 0
 
 function element(): HTMLAudioElement | null {
   if (typeof window === 'undefined' || typeof Audio === 'undefined') return null
@@ -96,6 +103,8 @@ export function prepareDloIntroAudio(): void {
 export function playDloIntroAudio(startedAt: number, onHeard?: () => void): () => void {
   const a = element()
   if (!a) return () => undefined
+  owner += 1
+  const mine = owner
   let stopped = false
   const onPlaying = () => {
     if (stopped) return
@@ -128,10 +137,15 @@ export function playDloIntroAudio(startedAt: number, onHeard?: () => void): () =
     if (stopped) return
     stopped = true
     a.removeEventListener('playing', onPlaying)
-    if (a.paused) return
+    if (a.paused || mine !== owner) return
     /* Faded where the volume can be set; an iPhone cannot set it, and stops at the end of the fade. */
     let step = 0
     const fade = window.setInterval(() => {
+      if (mine !== owner) {
+        /* A newer intro has taken the element: its sound is not ours to fade or stop. */
+        window.clearInterval(fade)
+        return
+      }
       step += 1
       try {
         a.volume = Math.max(0, 1 - step / 6)
