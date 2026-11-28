@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Save, Cloud, Download, Upload, Trash2, Plus, Building2, Percent, FileSignature, Database, Loader2, Image as ImgIcon, FlaskConical, Eraser, HardDrive, Sparkles, Vibrate, Volume2 } from 'lucide-react'
+import { Save, Cloud, Download, Upload, Trash2, Plus, Building2, Percent, FileSignature, Database, Loader2, Image as ImgIcon, FlaskConical, Eraser, HardDrive, Sparkles, Vibrate, Volume2, VolumeX, Clapperboard, Play } from 'lucide-react'
 import { useApp, DEFAULT_SETTINGS } from '../store/app'
 import { PageHead } from '../components/Layout'
 import { Field, MoneyInput, Picker, Segmented, Switch, useConfirm } from '../components/ui'
 import { fx, haptic, sound, getFx, setFx, onFxChange, type FxPrefs } from '../lib/feedback'
 import { FirebaseSetup } from '../components/FirebaseSetup'
+import { DLO_INTRO_EVENT, DLO_INTRO_PREF_KEY, DLO_INTRO_SOUND_KEY } from '../lib/dloIntroPrefs'
 import { compress } from '../components/PhotoUploader'
 import { getRepo, COLLECTIONS } from '../lib/repo'
 import { downloadFile } from '../lib/exportHtml'
@@ -80,6 +81,76 @@ function FeedbackCard() {
       <p className="text-[11px] text-muted/80 mt-4 leading-5">
         ئەم ڕێکخستنانە تەنها بۆ ئەم ئامێرەن. لەسەر ئایفۆن، ئەگەر سویچی بێدەنگی (Silent) کارا بێت، دەنگەکان نایەن.
       </p>
+    </Card>
+  )
+}
+
+/*
+  ئینترۆی لۆگۆی DLO.IT — وەک DLO-ERP: کارا/ناکارا، دەنگ، و «سەیرکردن».
+  بۆ هەر ئامێرێک بە جیا (localStorage)، بێ دوگمەی خەزنکردن: DloIntroHost ڕاستەوخۆ لێرەوە دەیخوێنێتەوە.
+*/
+const readIntroPref = (key: string): 'on' | 'off' => {
+  try {
+    return window.localStorage.getItem(key) === 'off' ? 'off' : 'on'
+  } catch {
+    return 'on'
+  }
+}
+const writeIntroPref = (key: string, v: 'on' | 'off') => {
+  try {
+    window.localStorage.setItem(key, v)
+  } catch {
+    /* Private mode: the intro keeps its default. */
+  }
+}
+
+function DloIntroCard() {
+  const [pref, setPref] = useState<'on' | 'off'>(() => readIntroPref(DLO_INTRO_PREF_KEY))
+  const [snd, setSnd] = useState<'on' | 'off'>(() => readIntroPref(DLO_INTRO_SOUND_KEY))
+
+  return (
+    <Card icon={<Clapperboard size={17} />} title="ئینترۆی لۆگۆی DLO.IT">
+      <p className="text-[13px] text-muted leading-6 mb-3.5">
+        لە کاتی کردنەوەی ئەپ و چوونەژوورەوە، لۆگۆکە بە جوڵە و دەنگەوە دەردەکەوێت. بە دەستلێدان تێدەپەڕێت.
+      </p>
+      <div className="space-y-2.5" data-intro-pref="">
+        <Segmented
+          value={pref}
+          onChange={(v) => {
+            setPref(v)
+            writeIntroPref(DLO_INTRO_PREF_KEY, v)
+          }}
+          options={[
+            { v: 'on' as const, label: 'کارا' },
+            { v: 'off' as const, label: 'ناکارا' },
+          ]}
+        />
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            className="btn-ghost"
+            disabled={pref === 'off'}
+            onClick={() => {
+              const next = snd === 'on' ? 'off' : 'on'
+              setSnd(next)
+              writeIntroPref(DLO_INTRO_SOUND_KEY, next)
+            }}
+          >
+            {snd === 'on' ? <Volume2 size={17} /> : <VolumeX size={17} />}
+            {snd === 'on' ? 'دەنگ: کارا' : 'دەنگ: ناکارا'}
+          </button>
+          {/* data-nofx: the intro brings its own sound; a click under it would only blur the «TA». */}
+          <button
+            type="button"
+            data-nofx
+            className="btn-ghost"
+            disabled={pref === 'off'}
+            onClick={() => window.dispatchEvent(new Event(DLO_INTRO_EVENT))}
+          >
+            <Play size={17} /> سەیرکردن
+          </button>
+        </div>
+      </div>
     </Card>
   )
 }
@@ -320,6 +391,9 @@ export default function SettingsPage() {
 
         {/* لەرزین و دەنگ */}
         <FeedbackCard />
+
+        {/* ئینترۆی لۆگۆی DLO.IT */}
+        <DloIntroCard />
 
         {/* مەرجەکان */}
         <Card icon={<FileSignature size={17} />} title="مەرجەکانی عەقد">
