@@ -16,6 +16,12 @@
   Then the intro itself, in the built app: it covers the screen, it leaves on time, a tap or Escape
   skips it, a reload does not replay it, a sign-in does, and Settings can turn it off.
 
+  Then that it is HEARD. The sound is public/dlo-intro.mp3 played by an <audio> element (see
+  lib/dloIntroPlayer.ts — the live Web Audio version was silent almost everywhere), and the overlay
+  says `data-sound="playing"` once it really sounds. Where sound may start on its own (Chromium with
+  --autoplay-policy=no-user-gesture-required, like the phone and desktop apps) a cold open is heard;
+  where a touch is needed first, a cold open is silent, and after one touch a sign-in is heard.
+
   Then a REAL sign-in through the login form replays it. Nothing leaves the browser for that: the
   app is pointed at a made-up Firebase project and every request to Google is answered (or refused)
   by this suite — the shop's own project is never contacted.
@@ -80,7 +86,41 @@ if (!ORIGIN) {
 const source = stripTypeScriptTypes(readFileSync(new URL('../src/lib/dloIntroSound.ts', import.meta.url), 'utf8'))
 const code = `(() => {\n${source.replace(/^export /gm, '')}\nwindow.DloIntroSound = { scheduleDloIntroSound, DLO_INTRO_TIMING }\n})()`
 
-const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+/*
+  Sound may start on its own here, like the phone apps' and the desktop app's web views. A browser's
+  rule — sound only after a touch — is imposed in the page where a section needs it (`touchRule`):
+  headless Chromium's own `--autoplay-policy=user-gesture-required` lets a cold open through, which
+  would test the flag rather than the app.
+*/
+const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required'] })
+
+/**
+ * The strictest form of a browser's rule, an iPhone's: `play()` is refused unless it is called
+ * during a touch, and an element that once played during a touch may play later.
+ */
+const touchRule = () => {
+  if (window.top !== window) return
+  let inTouch = false
+  const free = new WeakSet()
+  for (const name of ['click', 'touchend', 'pointerup', 'keydown']) {
+    window.addEventListener(
+      name,
+      () => {
+        inTouch = true
+        setTimeout(() => {
+          inTouch = false
+        }, 0)
+      },
+      true,
+    )
+  }
+  const real = HTMLMediaElement.prototype.play
+  HTMLMediaElement.prototype.play = function () {
+    if (!inTouch && !free.has(this)) return Promise.reject(new DOMException('play() needs a touch', 'NotAllowedError'))
+    free.add(this)
+    return real.call(this)
+  }
+}
 
 /*
   Every context of this suite: no service worker (it would cache between runs and hide requests),
@@ -93,6 +133,12 @@ async function offlineContext(options = {}) {
 }
 
 const introThere = (page) => page.evaluate(() => Boolean(document.querySelector('[data-dlo-intro]')))
+const soundOf = (page) => page.evaluate(() => document.querySelector('[data-dlo-intro]')?.getAttribute('data-sound') ?? null)
+const heard = (page, ms) =>
+  page
+    .waitForSelector('[data-dlo-intro][data-sound="playing"]', { timeout: ms })
+    .then(() => true)
+    .catch(() => false)
 
 console.log('\n1 · THE SOUND, RENDERED AND MEASURED\n')
 {
@@ -283,6 +329,8 @@ console.log('\n4 · A REAL SIGN-IN REPLAYS IT\n')
   ].join('.')
   const asked = []
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })
+  /* A person's browser: the sound needs a touch — here, the tap on «چوونە ژوورەوە». */
+  await ctx.addInitScript(touchRule)
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1[:/])/, async (route) => {
     const url = route.request().url()
     const json = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) })
@@ -332,11 +380,63 @@ console.log('\n4 · A REAL SIGN-IN REPLAYS IT\n')
   await page.getByRole('button', { name: 'چوونە ژوورەوە' }).click()
   const played = await page.waitForSelector('[data-dlo-intro]', { timeout: 8000 }).then(() => true).catch(() => false)
   say(played, 'a successful sign-in plays the intro', `asked: ${asked.join(',')}`)
+  say(await heard(page, 1500), '…and it is heard: the tap on «چوونە ژوورەوە» unlocked the sound, long before the server answered', `data-sound=${await soundOf(page)}`)
   say(asked.includes('signIn'), 'through the real sign-in call (answered by this suite, not by Google)')
   await page.waitForFunction(() => !document.querySelector('[data-dlo-intro]'), null, { timeout: 5000 }).catch(() => null)
   say(!(await introThere(page)), 'and it leaves on its own')
   say(errs.length === 0, `no page errors${errs.length ? `: ${errs[0]}` : ''}`)
   await ctx.close()
+}
+
+console.log('\n5 · IT IS HEARD\n')
+{
+  /* public/dlo-intro.mp3 is served — a 404 here would be a silent intro everywhere. */
+  const res = await fetch(`${ORIGIN}/dlo-intro.mp3`)
+  const type = res.headers.get('content-type') ?? ''
+  const bytes = res.ok ? (await res.arrayBuffer()).byteLength : 0
+  say(res.ok && /audio\/mpeg/.test(type) && bytes > 50000, `the sound file is served (${res.status} ${type}, ${bytes} bytes)`)
+
+  const open = async (b, extra = () => undefined) => {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1[:/])/, (route) => route.abort())
+    await ctx.addInitScript(extra)
+    await ctx.addInitScript(() => {
+      localStorage.setItem('gm.firebase.off', '1')
+      localStorage.setItem('dlo-intro-force', '1')
+    })
+    const page = await ctx.newPage()
+    await page.goto(ORIGIN, { waitUntil: 'commit' })
+    await page.waitForSelector('[data-dlo-intro]', { timeout: 5000 }).catch(() => null)
+    return { ctx, page }
+  }
+
+  /* Where sound may start on its own — the phone apps' and the desktop app's web views. */
+  {
+    const { ctx, page } = await open(browser)
+    say(await heard(page, 1500), 'sound allowed: a cold open is heard', `data-sound=${await soundOf(page)}`)
+    await ctx.close()
+  }
+  {
+    const { ctx, page } = await open(browser, () => localStorage.setItem('dlo-intro-sound', 'off'))
+    say(!(await heard(page, 1200)) && (await soundOf(page)) === 'silent', '«دەنگ: ناکارا»: the picture plays, silent')
+    await ctx.close()
+  }
+
+  /* A browser: nothing before a touch, then a sign-in is heard. */
+  {
+    const { ctx, page } = await open(browser, touchRule)
+    say(await introThere(page), 'a touch needed: a cold open still shows the picture')
+    say(!(await heard(page, 1200)) && (await soundOf(page)) === 'silent', '…silent, because nobody has touched the page yet')
+    await page.mouse.click(640, 400)
+    await page.waitForFunction(() => !document.querySelector('[data-dlo-intro]'), null, { timeout: 2000 }).catch(() => null)
+    await page.waitForTimeout(300)
+    await page.evaluate(() => window.dispatchEvent(new Event('dlo:intro')))
+    say(await heard(page, 1500), 'after one touch, the sign-in intro is heard', `data-sound=${await soundOf(page)}`)
+    await page.waitForFunction(() => !document.querySelector('[data-dlo-intro]'), null, { timeout: 5000 }).catch(() => null)
+    await page.evaluate(() => window.dispatchEvent(new Event('dlo:intro')))
+    say(await heard(page, 1500), '…and so is the next one — «سەیرکردن» in Settings', `data-sound=${await soundOf(page)}`)
+    await ctx.close()
+  }
 }
 
 await browser.close()
