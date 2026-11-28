@@ -3,6 +3,7 @@ import { LogIn, Loader2, ShieldCheck } from 'lucide-react'
 import { useApp } from '../store/app'
 import { FirebaseSetup } from '../components/FirebaseSetup'
 import { BrandMark, BrandWord } from '../components/Brand'
+import { DLO_INTRO_EVENT } from '../lib/dloIntroPrefs'
 
 export function Login() {
   const { signIn } = useApp()
@@ -32,6 +33,8 @@ export function Login() {
     setBusy(true)
     try {
       await signIn(email, pass)
+      /* چوونەژوورەوە سەرکەوتوو بوو: ئینترۆی لۆگۆی DLO.IT بارکردنی سیستەمەکە دادەپۆشێت — بڕوانە DloIntro.tsx */
+      window.dispatchEvent(new Event(DLO_INTRO_EVENT))
     } catch (ex: unknown) {
       const e = ex as { code?: string; message?: string }
       const code = e?.code || ''
