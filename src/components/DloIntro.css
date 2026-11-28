@@ -1,0 +1,398 @@
+/*
+  The DLO.IT intro — see DloIntro.tsx. One timeline of 3.15s, the same one the sound keeps
+  (`DLO_INTRO_TIMING` in dloIntroSound.ts):
+
+    0.05–0.72  the circuit lines race in from the side     (whoosh)
+    0.72       the logo lands: flash, blur snapping sharp  (TA)
+    0.98       it flares, sparks, a blue glow opens        (DUM)
+    1.0–1.9    a shine crosses the chrome
+    2.45–3.15  the camera flies through the logo, the black lifts off the app
+*/
+.dlo-intro {
+  --w: min(80vw, 760px);
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #000;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: dloIntroCurtain 3.15s linear both;
+  contain: strict;
+}
+.dlo-intro::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.75) 100%);
+  animation: dloIntroVignette 3.15s linear both;
+}
+.dlo-intro.is-leaving {
+  animation: dloIntroLeave 0.28s ease forwards;
+  pointer-events: none;
+}
+.dlo-intro-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+/* ── the logo ─────────────────────────────────────────────────────────────────────────── */
+.dlo-intro-logo-wrap {
+  position: relative;
+  width: var(--w);
+  aspect-ratio: 750 / 316;
+  /* The middle of the «D»: the camera flies through it, and its ring opens past the screen. */
+  transform-origin: 40% 47%;
+  will-change: transform, opacity, filter;
+  animation: dloIntroLogo 3.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.dlo-intro-logo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+/* A band of light, seen only through the chrome itself: the metal catches it, nothing else does. */
+.dlo-intro-shine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 0 41%,
+    rgba(191, 219, 254, 0.55) 46%,
+    #fff 50%,
+    rgba(191, 219, 254, 0.55) 54%,
+    transparent 59% 100%
+  );
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  -webkit-mask-image: var(--logo);
+  mask-image: var(--logo);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  mix-blend-mode: screen;
+  animation: dloIntroShine 3.15s linear both;
+}
+
+/* ── the lines racing in ──────────────────────────────────────────────────────────────── */
+.dlo-intro-streaks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.dlo-intro-streak {
+  position: absolute;
+  /* Their heads land on the traces at the left of the «D». */
+  right: calc(50% + var(--w) * 0.475);
+  top: calc(50% + var(--y) * var(--w) / 100);
+  width: var(--len);
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, rgba(147, 197, 253, 0.35) 55%, #dbeafe 88%, #fff);
+  box-shadow: 0 0 10px 1px rgba(59, 130, 246, 0.75);
+  transform-origin: right center;
+  opacity: 0;
+  animation: dloIntroStreak 0.62s cubic-bezier(0.55, 0, 0.25, 1) var(--d) both;
+}
+.dlo-intro-streak::after {
+  content: '';
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 12px 3px rgba(147, 197, 253, 0.95);
+}
+
+/* ── impact ───────────────────────────────────────────────────────────────────────────── */
+.dlo-intro-ring {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: 40vmin;
+  height: 40vmin;
+  margin: -20vmin 0 0 -20vmin;
+  border-radius: 50%;
+  border: 2px solid rgba(147, 197, 253, 0.9);
+  box-shadow: 0 0 26px rgba(59, 130, 246, 0.65), inset 0 0 26px rgba(59, 130, 246, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  /* `forwards`, not `both`: before its moment the ring is nowhere, not a dot in the middle. */
+  animation: dloIntroRing 0.95s cubic-bezier(0.1, 0.6, 0.2, 1) 0.72s forwards;
+}
+.dlo-intro-ring--late {
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.85);
+  animation-delay: 0.98s;
+  animation-duration: 1.2s;
+}
+.dlo-intro-glow {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: 130vmin;
+  height: 76vmin;
+  margin: -38vmin 0 0 -65vmin;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(59, 130, 246, 0.85), rgba(29, 78, 216, 0.32) 52%, transparent 76%);
+  opacity: 0;
+  pointer-events: none;
+  animation: dloIntroGlow 3.15s ease-out both;
+}
+/* TA: the whole screen catches the light for a moment. */
+.dlo-intro-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.85), rgba(147, 197, 253, 0.25) 35%, transparent 70%);
+  opacity: 0;
+  animation: dloIntroFlash 0.5s ease-out 0.7s forwards;
+}
+/* DUM: a line of light across the whole screen, through the logo's middle. */
+.dlo-intro-flare {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 3px;
+  margin-top: -1.5px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(147, 197, 253, 0.8) 25%, #fff 50%, rgba(147, 197, 253, 0.8) 75%, transparent);
+  box-shadow: 0 0 18px 4px rgba(59, 130, 246, 0.8);
+  opacity: 0;
+  transform: scaleX(0);
+  animation: dloIntroFlare 0.85s cubic-bezier(0.1, 0.7, 0.2, 1) 0.98s forwards;
+}
+.dlo-intro-sparks {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.dlo-intro-spark {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 10px 2px rgba(147, 197, 253, 0.95);
+  opacity: 0;
+  animation: dloIntroSpark 1.15s cubic-bezier(0.1, 0.7, 0.3, 1) 0.98s forwards;
+}
+
+/* ── keyframes (percentages of 3.15s) ─────────────────────────────────────────────────── */
+@keyframes dloIntroCurtain {
+  0%,
+  80% {
+    background-color: #000;
+  }
+  100% {
+    background-color: rgba(0, 0, 0, 0);
+  }
+}
+@keyframes dloIntroVignette {
+  0%,
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes dloIntroLogo {
+  0%,
+  22% {
+    opacity: 0;
+    transform: scale(1.32);
+    filter: blur(14px) brightness(3);
+  }
+  23% {
+    opacity: 1;
+    transform: scale(1.2);
+    filter: blur(8px) brightness(2.6);
+  }
+  28.5% {
+    opacity: 1;
+    transform: scale(0.98);
+    filter: blur(0) brightness(1.05);
+  }
+  31% {
+    transform: scale(1);
+    filter: blur(0) brightness(1);
+  }
+  33% {
+    transform: scale(1.025);
+    filter: blur(0) brightness(1.9);
+  }
+  39% {
+    transform: scale(1.02);
+    filter: blur(0) brightness(1.05);
+  }
+  77.8% {
+    opacity: 1;
+    transform: scale(1.06);
+    filter: blur(0) brightness(1.1);
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(14);
+    filter: blur(4px) brightness(1.6);
+  }
+}
+@keyframes dloIntroShine {
+  0%,
+  31.5% {
+    opacity: 0;
+    background-position: 130% 0;
+  }
+  33% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+    background-position: -30% 0;
+  }
+  62%,
+  100% {
+    opacity: 0;
+    background-position: -30% 0;
+  }
+}
+@keyframes dloIntroFlash {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes dloIntroFlare {
+  0% {
+    opacity: 1;
+    transform: scaleX(0.02);
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+@keyframes dloIntroStreak {
+  0% {
+    opacity: 0;
+    transform: translateX(-70vw) scaleX(0.25);
+  }
+  18% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 1;
+    transform: translateX(0) scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(3vw) scaleX(0.08);
+  }
+}
+@keyframes dloIntroRing {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.15);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.7);
+  }
+}
+@keyframes dloIntroGlow {
+  0%,
+  30% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  36% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  77.8% {
+    opacity: 0.5;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+@keyframes dloIntroSpark {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--a)) translateX(0) scale(1.2);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateX(var(--r)) scale(0.2);
+  }
+}
+@keyframes dloIntroLeave {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ── less motion: the logo, faded in and out, nothing flying ──────────────────────────── */
+.dlo-intro--calm {
+  animation: dloIntroCalmCurtain 1.2s linear both;
+}
+.dlo-intro--calm .dlo-intro-logo-wrap {
+  animation: dloIntroCalmLogo 1.2s ease both;
+}
+.dlo-intro--calm .dlo-intro-glow,
+.dlo-intro--calm::after {
+  display: none;
+}
+@keyframes dloIntroCalmCurtain {
+  0%,
+  70% {
+    background-color: #000;
+  }
+  100% {
+    background-color: rgba(0, 0, 0, 0);
+  }
+}
+@keyframes dloIntroCalmLogo {
+  0% {
+    opacity: 0;
+  }
+  30%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
