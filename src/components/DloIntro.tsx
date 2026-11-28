@@ -8,7 +8,7 @@
  * Three seconds, on black. The circuit lines of the logo race in from the side; the logo lands on
  * «TA» with a flash and a shock-ring; on «DUM» it flares, sparks fly, a blue glow opens behind it and
  * a shine runs across the chrome; then the camera flies THROUGH it into the app. The sound is
- * `dloIntroSound.ts`, timed from the same instant (`DLO_INTRO_TIMING`).
+ * `dloIntroSound.ts`, rendered to /dlo-intro.mp3 and played in step by `dloIntroPlayer.ts`.
  *
  * When it plays: once when the app opens — it covers the load — and at every sign-in (the app
  * sends `DLO_INTRO_EVENT`). Never inside a frame, never for an automated browser unless a test asks
@@ -23,7 +23,8 @@
  * are «ئینترۆی لۆگۆی DLO.IT» in Settings.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { DLO_INTRO_TIMING, playDloIntroSound, primeDloIntroAudio, tryDloIntroAudioNow } from '../lib/dloIntroSound'
+import { DLO_INTRO_TIMING } from '../lib/dloIntroSound'
+import { playDloIntroAudio, prepareDloIntroAudio } from '../lib/dloIntroPlayer'
 import {
   DLO_INTRO_PLAYED_KEY,
   DLO_INTRO_EVENT,
@@ -63,6 +64,8 @@ const SPARKS = Array.from({ length: 14 }, (_, i) => ({ angle: (360 / 14) * i + (
 
 function DloIntro({ onDone }: { onDone: () => void }) {
   const [leaving, setLeaving] = useState(false)
+  /* Set once the sound is really playing — what a test, or anyone inspecting the page, can see. */
+  const [heard, setHeard] = useState(false)
   const stopSound = useRef<null | (() => void)>(null)
   const done = useRef(onDone)
   useEffect(() => {
@@ -71,10 +74,7 @@ function DloIntro({ onDone }: { onDone: () => void }) {
   const calm = prefersLessMotion()
 
   useEffect(() => {
-    if (dloIntroSoundOn()) {
-      tryDloIntroAudioNow()
-      stopSound.current = playDloIntroSound()
-    }
+    if (dloIntroSoundOn()) stopSound.current = playDloIntroAudio(performance.now(), () => setHeard(true))
     const total = (calm ? 1.2 : DLO_INTRO_TIMING.end) * 1000
     const end = window.setTimeout(() => done.current(), total)
     return () => {
@@ -102,6 +102,7 @@ function DloIntro({ onDone }: { onDone: () => void }) {
     <div
       className={`dlo-intro${calm ? ' dlo-intro--calm' : ''}${leaving ? ' is-leaving' : ''}`}
       data-dlo-intro=""
+      data-sound={heard ? 'playing' : 'silent'}
       role="presentation"
       onPointerDown={() => setLeaving(true)}
     >
@@ -154,7 +155,7 @@ export function DloIntroHost() {
   })
 
   useEffect(() => {
-    primeDloIntroAudio()
+    prepareDloIntroAudio()
     const onSignIn = () => {
       if (dloIntroEnabled()) setRun((n) => n + 1)
     }

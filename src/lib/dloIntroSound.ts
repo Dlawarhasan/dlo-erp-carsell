@@ -1,22 +1,20 @@
 /**
- * dloIntroSound.ts — THE SOUND OF THE DLO.IT INTRO, MADE IN THE BROWSER.
+ * dloIntroSound.ts — THE SOUND OF THE DLO.IT INTRO: WHAT IT IS, NOTE BY NOTE.
  *
  * «مۆشن گرافیکێکم دەوێت … لۆگۆکەم جوڵەی گەورە گەورە بکات و لەگەڵ دەنگێکی تایبەت بە جوڵەکە، بۆ
  *  نموونە وەک نێتفلیکس» — DLO.IT, 28 November 2026.
  *
- * Synthesised, not a file: nothing to download before the first frame, nothing that can 404 on a
- * slow connection, and every hit lands on the frame it belongs to because both are timed from the
- * same moment. Three parts, laid on the picture's own timeline (`DLO_INTRO_TIMING`):
+ * The source of the sound, laid on the picture's own timeline (`DLO_INTRO_TIMING`):
  *
  *   · a WHOOSH as the circuit lines race in — filtered noise swept upwards;
  *   · «TA» as the logo lands — a short, deep punch;
  *   · «DUM» a beat later — a longer punch, a sub-bass and a D-minor chord that opens like a curtain,
  *     all of it through a reverb so it fills the room and dies away under the zoom.
  *
- * A browser only lets sound start after the person has touched the page. The context is created on
- * the first touch or key (`primeDloIntroAudio`) — by the time somebody has typed a password and
- * pressed «چوونەژوورەوە», the intro is allowed to be heard. On a cold open with nobody touching
- * anything yet, the picture plays in silence; it never waits for the sound.
+ * It is NOT played from here. Synthesised live it was heard almost nowhere — see dloIntroPlayer.ts —
+ * so it is rendered to `public/dlo-intro.mp3` (in DLO-ERP, where this file comes from), and a test
+ * renders it offline and measures it (`scripts/test-the-intro-sound-lands-on-the-picture-browser.mjs`).
+ * Change the sound in DLO-ERP, render the file again there, and copy both here.
  */
 
 /** When each thing happens, in seconds from the start — shared with the picture (DloIntro.tsx). */
@@ -27,59 +25,6 @@ export const DLO_INTRO_TIMING = {
   zoomFrom: 2.45,
   end: 3.15,
 } as const
-
-let shared: AudioContext | null = null
-
-type AudioContextCtor = typeof AudioContext
-
-function contextClass(): AudioContextCtor | null {
-  if (typeof window === 'undefined') return null
-  const w = window as unknown as { AudioContext?: AudioContextCtor; webkitAudioContext?: AudioContextCtor }
-  return w.AudioContext ?? w.webkitAudioContext ?? null
-}
-
-/** The one context, if a touch has already allowed it. Never created before then. */
-export function dloIntroAudio(): AudioContext | null {
-  return shared && shared.state !== 'closed' ? shared : null
-}
-
-/**
- * Create and wake the context on the first touch or key — from inside that gesture, which is the
- * only place a browser lets it start. Safe to call more than once.
- */
-export function primeDloIntroAudio(): void {
-  if (typeof window === 'undefined') return
-  const wake = () => {
-    const Ctor = contextClass()
-    if (!Ctor) return
-    try {
-      if (!shared || shared.state === 'closed') shared = new Ctor()
-      if (shared.state === 'suspended') void shared.resume()
-    } catch {
-      /* No sound on this device; the picture does not need it. */
-    }
-  }
-  window.addEventListener('pointerdown', wake, { capture: true, passive: true })
-  window.addEventListener('keydown', wake, { capture: true })
-  window.addEventListener('touchstart', wake, { capture: true, passive: true })
-}
-
-/**
- * Try for a context now, without a touch. The desktop app and the phone apps let sound start on
- * their own, so the intro is heard on a cold open there; a browser answers «suspended» and the
- * first touch wakes it (`primeDloIntroAudio`) — the picture never waits either way.
- */
-export function tryDloIntroAudioNow(): void {
-  if (dloIntroAudio()) return
-  const Ctor = contextClass()
-  if (!Ctor) return
-  try {
-    shared = new Ctor()
-    if (shared.state === 'suspended') void shared.resume().catch(() => undefined)
-  } catch {
-    shared = null
-  }
-}
 
 function noiseBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
   const length = Math.max(1, Math.floor(ctx.sampleRate * seconds))
@@ -130,20 +75,6 @@ function punch(
   click.connect(clickFilter).connect(clickGain).connect(out)
   click.start(at)
   click.stop(at + 0.06)
-}
-
-/**
- * Play the intro's sound now — returns at once with a way to fade it out (a skipped intro must not
- * keep booming), or `null` when there is no allowed context: no touch yet, or no Web Audio at all.
- */
-export function playDloIntroSound(volume = 0.85): (() => void) | null {
-  const ctx = dloIntroAudio()
-  if (!ctx || ctx.state !== 'running') return null
-  try {
-    return scheduleDloIntroSound(ctx, ctx.currentTime + 0.02, volume)
-  } catch {
-    return null
-  }
 }
 
 /**
